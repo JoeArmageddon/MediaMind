@@ -170,12 +170,13 @@ export class AIClient {
 
   // 4. Smart Collection Generator
   async generateSmartCollections(
-    allMedia: Pick<Media, 'title' | 'type' | 'genres' | 'ai_primary_tone'>[]
+    allMedia: Pick<Media, 'title' | 'type' | 'genres' | 'ai_primary_tone'>[],
+    avoidTitles: string[] = []
   ): Promise<AISmartCollection[] | null> {
     if (!this.primary) return null;
     return this.callWithFallback(
-      () => this.primary!.generateSmartCollections(allMedia),
-      () => this.fallback!.generateSmartCollections(allMedia),
+      () => this.primary!.generateSmartCollections(allMedia, avoidTitles),
+      () => this.fallback!.generateSmartCollections(allMedia, avoidTitles),
       'generateSmartCollections'
     );
   }

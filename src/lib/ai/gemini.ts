@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { resolveApiKey } from '@/lib/api/apiKey';
+import { buildSmartCollectionsPrompt, SMART_COLLECTIONS_TEMPERATURE } from './collectionPrompt';
 import type {
   AISuggestion,
   AIRecommendation,
@@ -51,19 +52,19 @@ export class GeminiClient {
     this.initialized = true;
   }
 
-  private async generateContent(prompt: string): Promise<string> {
+  private async generateContent(prompt: string, opts?: { temperature?: number }): Promise<string> {
     await this.init();
-    
+
     if (!this.client) {
       throw new Error('Gemini client not initialized - API key missing');
     }
-    
+
     try {
       const model = this.client.getGenerativeModel({ model: this.model });
       const result = await model.generateContent({
         contents: [{ role: 'user', parts: [{ text: SYSTEM_PROMPT + '\n\n' + prompt }] }],
         generationConfig: {
-          temperature: 0.7,
+          temperature: opts?.temperature ?? 0.7,
           maxOutputTokens: 2000,
           // Forces raw JSON output instead of relying on prompt instructions
           // alone - matches Groq's response_format:'json_object' reliability.
@@ -215,31 +216,11 @@ Return JSON:
 
   // 4. Smart Collection Generator
   async generateSmartCollections(
-    allMedia: Pick<Media, 'title' | 'type' | 'genres' | 'ai_primary_tone'>[]
+    allMedia: Pick<Media, 'title' | 'type' | 'genres' | 'ai_primary_tone'>[],
+    avoidTitles: string[] = []
   ): Promise<AISmartCollection[]> {
-    const prompt = `USER FULL LIBRARY DATA:
-${allMedia.map(m => `- ${m.title} (${m.type}) [${m.genres.join(', ')}]${m.ai_primary_tone ? ` Tone: ${m.ai_primary_tone}` : ''}`).join('\n')}
-
-TASK:
-Create 3 intelligent thematic collections.
-
-Return JSON:
-{
-  "collections": [
-    {
-      "title": "",
-      "description": "",
-      "media_titles": []
-    }
-  ]
-}
-
-Rules:
-- Titles must feel premium and cinematic.
-- Group by theme or narrative energy.
-- Avoid generic labels like "Action Stuff".`;
-
-    const response = await this.generateContent(prompt);
+    const prompt = buildSmartCollectionsPrompt(allMedia, avoidTitles);
+    const response = await this.generateContent(prompt, { temperature: SMART_COLLECTIONS_TEMPERATURE });
     const data = this.parseJSON<{ collections: AISmartCollection[] }>(response);
     return data.collections;
   }
